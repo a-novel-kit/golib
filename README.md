@@ -13,20 +13,15 @@ Shared Go library of the A-Novel backend services, holding the glue each would o
 
 ![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/a-novel-kit/golib/main.yaml)
 
-## What this is
-
-golib collects the boilerplate the A-Novel backend services share, from server wiring to test
-harnesses, so each service imports it instead of keeping its own copy. It holds no business logic.
-Each sub-package covers one concern and imports on its own.
-
-Services depend on a released version. The godoc on
-[pkg.go.dev](https://pkg.go.dev/github.com/a-novel-kit/golib) is the full reference.
-
 ## Installation
 
 ```bash
 go get github.com/a-novel-kit/golib
 ```
+
+Services depend on a released version, and import each sub-package on its own. The godoc on
+[pkg.go.dev](https://pkg.go.dev/github.com/a-novel-kit/golib) is the full reference. A release that
+asks something of its consumers ships a [migration guide](./docs/migrations/README.md).
 
 ## Sub-packages
 
