@@ -131,6 +131,9 @@ linters:
   #    - zerologlint
 
   settings:
+    staticcheck:
+      # golangci-lint's default set, with ST1003 back on: initialisms keep Go's casing.
+      checks: ["all", "-ST1000", "-ST1016", "-ST1020", "-ST1021", "-ST1022"]
     tagliatelle:
       case:
         rules:
