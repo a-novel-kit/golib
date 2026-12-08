@@ -1,5 +1,8 @@
 # Contributing to golib
 
+golib collects the boilerplate the A-Novel backend services share, from server wiring to test
+harnesses, so each service imports it instead of keeping its own copy.
+
 Set up your machine with the [developer guide](https://a-novel-kit.github.io/stack/), and read the
 [README](./README.md) first.
 [Libraries](https://a-novel-kit.github.io/stack/architecture/#libraries) defines what a library is
@@ -23,8 +26,9 @@ dependency, so each addition is a deliberate trade. Add something only when all 
 
 A good addition is a small, dependency-light helper that services would otherwise copy and nothing
 upstream covers, such as the `otel.Report*` span helpers, `postgres.WithinTx` or `config.LoadEnv`.
-A sub-package that grows a broad API of its own graduates to its own repository, as
-[`jwt`](https://github.com/a-novel-kit/jwt) did.
+A sub-package that outgrows golib may
+[graduate](https://a-novel-kit.github.io/stack/practices/go-libraries#graduate-a-package) to a
+repository of its own, as [`jwt`](https://github.com/a-novel-kit/jwt) did.
 
 ## Package layout
 
