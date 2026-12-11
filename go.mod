@@ -31,7 +31,7 @@ require (
 	go.opentelemetry.io/otel/trace v1.48.0
 	go.opentelemetry.io/proto/otlp v1.11.1
 	golang.org/x/image v0.48.0
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261202194610-22e8acf14972
 	google.golang.org/grpc v1.85.0
 	google.golang.org/protobuf v1.36.12
@@ -62,7 +62,7 @@ require (
 	go.opentelemetry.io/proto/slim/otlp v1.11.1 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261202194610-22e8acf14972 // indirect
