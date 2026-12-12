@@ -93,6 +93,8 @@ go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.48.0 h1:VU+Lg
 go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.48.0/go.mod h1:/XhwmD+kqbGuJZrNYKdkuP6ysLv9FBVfps7XEb4hPCc=
 go.opentelemetry.io/otel/exporters/stdout/stdoutlog v0.23.0 h1:PW/E9Tw6ZykC88pey0MZY8hKOUeEw+hX6PU+oXA4A9o=
 go.opentelemetry.io/otel/exporters/stdout/stdoutlog v0.23.0/go.mod h1:hUw4VNfiOnQ/yzGgy6ZdWVnudXw7iRfImhd6FjXOnvI=
+go.opentelemetry.io/otel/exporters/stdout/stdoutlog v1.48.0 h1:nM8fjIbOw3M3shiXYQOGk0ew0fObKvxiOb83dRju1WI=
+go.opentelemetry.io/otel/exporters/stdout/stdoutlog v1.48.0/go.mod h1:8bJ16QjwzJSVdMIBFf7XPnOwDLXICSiVigQM7v7Iuvg=
 go.opentelemetry.io/otel/exporters/stdout/stdouttrace v1.48.0 h1:xI7ftWzLxAqz2EYit4fDQZF0k9E8e276+Nkq0Sa+Z7M=
 go.opentelemetry.io/otel/exporters/stdout/stdouttrace v1.48.0/go.mod h1:U+xmcel4ieVDEQdfMrKcTWT9XNUoaNLyK4hHkiSEMvE=
 go.opentelemetry.io/otel/log v1.48.0 h1:End7kfHjTOT7m2aQxasIeXyk03VkGja8OLy/z11DzOw=
