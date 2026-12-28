@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"go.opentelemetry.io/otel/codes"
@@ -166,7 +167,7 @@ func TestSendJSONStatus(t *testing.T) {
 		got := call(t, func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusCreated)
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]string{"id": "abc"})
+			assert.NoError(t, json.NewEncoder(w).Encode(map[string]string{"id": "abc"}))
 		})
 
 		require.Equal(t, http.StatusCreated, got.status)
