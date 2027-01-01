@@ -2,6 +2,8 @@ package httpf
 
 import (
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -20,26 +22,64 @@ var ErrJSONMultipleValues = errors.New("JSON request body contains multiple valu
 //		return
 //	}
 func DecodeJSON(body io.Reader, destination any) error {
-	return decodeOneJSON(json.NewDecoder(body), destination)
+	return decodeOneJSON(json.NewDecoder(body).Decode, destination)
 }
 
-// DecodeClosedJSON decodes as [DecodeJSON] does, and also returns an error when body holds a field
-// destination does not declare, at any depth. Use it where a field dropped in silence is lost for
-// good, such as a write its caller cannot send again.
+// DecodeClosedJSON decodes as [DecodeJSON] does, and also returns an error when body holds a name
+// destination does not declare, spelled exactly, or holds one name of an object twice, at any depth.
+// Use it where a value dropped in silence is lost for good, such as a write its caller cannot send
+// again.
 //
-// Only a struct is closed. A map takes any key, and a value that decodes itself, such as a
-// [json.RawMessage], keeps its own rules.
+// Only a struct declares its names. A map takes any name, once, and a value that decodes itself, such
+// as a [json.RawMessage], keeps its own rules.
 func DecodeClosedJSON(body io.Reader, destination any) error {
-	decoder := json.NewDecoder(body)
-	decoder.DisallowUnknownFields()
+	options := jsonv2.JoinOptions(
+		json.DefaultOptionsV1(),
+		jsonv2.MatchCaseInsensitiveNames(false),
+		jsonv2.RejectUnknownMembers(true),
+		jsonv2.WithUnmarshalers(jsonv2.UnmarshalFromFunc(refuseRepeatedName())),
+	)
+	decoder := jsontext.NewDecoder(body, options)
 
-	return decodeOneJSON(decoder, destination)
+	return decodeOneJSON(func(destination any) error {
+		return jsonv2.UnmarshalDecode(decoder, destination, options)
+	}, destination)
 }
 
-// decodeOneJSON decodes the next value of decoder into destination, and returns an error when
-// another value follows it.
-func decodeOneJSON(decoder *json.Decoder, destination any) error {
-	err := decoder.Decode(destination)
+// refuseRepeatedName returns a hook that runs before each value the destination declares, decodes
+// none itself, and fails at the second value of one name.
+//
+// Turning [jsontext.AllowDuplicateNames] off would also refuse the names repeated inside a raw message,
+// which keeps its own rules, and track every name it holds.
+func refuseRepeatedName() func(*jsontext.Decoder, any) error {
+	offsets := map[jsontext.Pointer]int64{}
+
+	return func(decoder *jsontext.Decoder, _ any) error {
+		// An object counts its names and its values, so an odd length means a value comes next. The body,
+		// an item of an array and a name itself go by no name.
+		kind, length := decoder.StackIndex(decoder.StackDepth())
+		if kind != jsontext.KindBeginObject || length%2 == 0 {
+			return errors.ErrUnsupported
+		}
+
+		// A pointer and the value it points to run the hook at one offset.
+		place, offset := decoder.StackPointer(), decoder.InputOffset()
+
+		first, isDecoded := offsets[place]
+		if isDecoded && first != offset {
+			return jsontext.ErrDuplicateName
+		}
+
+		offsets[place] = offset
+
+		return errors.ErrUnsupported
+	}
+}
+
+// decodeOneJSON decodes the next value of a body into destination with decode, and returns an error
+// when another value follows it.
+func decodeOneJSON(decode func(destination any) error, destination any) error {
+	err := decode(destination)
 	if err != nil {
 		return fmt.Errorf("decode JSON request body: %w", err)
 	}
@@ -48,7 +88,7 @@ func decodeOneJSON(decoder *json.Decoder, destination any) error {
 	// of any kind: an empty struct refuses a scalar, and every field once the decoder is closed.
 	var second json.RawMessage
 
-	err = decoder.Decode(&second)
+	err = decode(&second)
 
 	switch {
 	case errors.Is(err, io.EOF):

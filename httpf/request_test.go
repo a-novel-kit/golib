@@ -2,6 +2,7 @@ package httpf_test
 
 import (
 	"encoding/json"
+	"encoding/json/jsontext"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -123,10 +124,13 @@ func TestDecodeClosedJSON(t *testing.T) {
 	}
 
 	type request struct {
-		Name   string          `json:"name"`
-		Author author          `json:"author"`
-		Labels map[string]bool `json:"labels"`
-		Schema json.RawMessage `json:"schema"`
+		Name    string            `json:"name"`
+		Title   *string           `json:"title"`
+		Author  author            `json:"author"`
+		Editors []author          `json:"editors"`
+		Labels  map[string]bool   `json:"labels"`
+		Roles   map[string]author `json:"roles"`
+		Schema  json.RawMessage   `json:"schema"`
 	}
 
 	testCases := []struct {
@@ -146,11 +150,28 @@ func TestDecodeClosedJSON(t *testing.T) {
 			expect: request{Name: "Ada", Author: author{Name: "Grace"}},
 		},
 		{
+			// Each object has names of its own, and a name can equal a value or the name of another object.
+			name: "Success/SameNameInOtherObjects",
+			body: `{"name":"name","title":"name","author":{"name":"name"},"editors":[{"name":"Ada"},{"name":"Ada"}],` +
+				`"roles":{"name":{"name":"Ada"},"title":{"name":"Ada"}}}`,
+
+			expect: request{
+				Name:    "name",
+				Title:   new("name"),
+				Author:  author{Name: "name"},
+				Editors: []author{{Name: "Ada"}, {Name: "Ada"}},
+				Roles:   map[string]author{"name": {Name: "Ada"}, "title": {Name: "Ada"}},
+			},
+		},
+		{
 			// A map and a value that decodes itself declare no field to hold a key against.
 			name: "Success/OpenValues",
-			body: `{"labels":{"any":true},"schema":{"any":1}}`,
+			body: `{"labels":{"any":true},"schema":{"any":1,"any":2,"Any":"\ud800"}}`,
 
-			expect: request{Labels: map[string]bool{"any": true}, Schema: json.RawMessage(`{"any":1}`)},
+			expect: request{
+				Labels: map[string]bool{"any": true},
+				Schema: json.RawMessage(`{"any":1,"any":2,"Any":"\ud800"}`),
+			},
 		},
 		{
 			name:          "Error/UnknownField",
@@ -163,6 +184,55 @@ func TestDecodeClosedJSON(t *testing.T) {
 			body:          `{"author":{"name":"Grace","extra":true}}`,
 			expectErr:     true,
 			errorContains: `unknown field "extra"`,
+		},
+		{
+			// The standard decoder matches a name in any case, so the second value would replace the first.
+			name:          "Error/OtherCase",
+			body:          `{"schema":{"any":1},"Schema":{}}`,
+			expectErr:     true,
+			errorContains: `unknown field "Schema"`,
+		},
+		{
+			name:          "Error/NestedOtherCase",
+			body:          `{"author":{"Name":"Grace"}}`,
+			expectErr:     true,
+			errorContains: `unknown field "Name"`,
+		},
+		{
+			name:      "Error/RepeatedName",
+			body:      `{"schema":{"any":1},"schema":{}}`,
+			expectErr: true,
+			errorIs:   jsontext.ErrDuplicateName,
+		},
+		{
+			name:      "Error/RepeatedNameEscaped",
+			body:      `{"schema":{"any":1},"sch\u0065ma":{}}`,
+			expectErr: true,
+			errorIs:   jsontext.ErrDuplicateName,
+		},
+		{
+			name:      "Error/RepeatedPointer",
+			body:      `{"title":"Countess","title":null}`,
+			expectErr: true,
+			errorIs:   jsontext.ErrDuplicateName,
+		},
+		{
+			name:      "Error/NestedRepeatedName",
+			body:      `{"author":{"name":"Grace","name":"Ada"}}`,
+			expectErr: true,
+			errorIs:   jsontext.ErrDuplicateName,
+		},
+		{
+			name:      "Error/RepeatedNameInArray",
+			body:      `{"editors":[{"name":"Ada"},{"name":"Grace","name":"Ada"}]}`,
+			expectErr: true,
+			errorIs:   jsontext.ErrDuplicateName,
+		},
+		{
+			name:      "Error/RepeatedKey",
+			body:      `{"roles":{"lead":{"name":"Grace"},"lead":{"name":"Ada"}}}`,
+			expectErr: true,
+			errorIs:   jsontext.ErrDuplicateName,
 		},
 		{
 			// The second value is refused as a second value, not for the fields it holds.
@@ -195,4 +265,20 @@ func TestDecodeClosedJSON(t *testing.T) {
 			require.Equal(t, testCase.expect, got)
 		})
 	}
+
+	t.Run("Error/BodyLimit", func(t *testing.T) {
+		t.Parallel()
+
+		recorder := httptest.NewRecorder()
+		body := http.MaxBytesReader(recorder, io.NopCloser(strings.NewReader(`{"name":"Ada","schema":{}}`)), 16)
+
+		t.Cleanup(func() { require.NoError(t, body.Close()) })
+
+		var got request
+
+		err := httpf.DecodeClosedJSON(body, &got)
+
+		var limitErr *http.MaxBytesError
+		require.ErrorAs(t, err, &limitErr)
+	})
 }
