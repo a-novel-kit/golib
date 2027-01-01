@@ -3,6 +3,7 @@ package httpf_test
 import (
 	"encoding/json"
 	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"io"
 	"maps"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -131,6 +133,30 @@ func TestDecodeJSON(t *testing.T) {
 	})
 }
 
+// streamedValue decodes itself from the stream alone, and keeps its JSON as it is.
+type streamedValue string
+
+func (value *streamedValue) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
+	raw, err := decoder.ReadValue()
+	*value = streamedValue(raw)
+
+	return err
+}
+
+// streamedAuthor decodes itself from the stream alone, into a struct of its own.
+type streamedAuthor string
+
+func (author *streamedAuthor) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
+	var own struct {
+		Name string `json:"name"`
+	}
+
+	err := jsonv2.UnmarshalDecode(decoder, &own)
+	*author = streamedAuthor(own.Name)
+
+	return err
+}
+
 func TestDecodeClosedJSON(t *testing.T) {
 	t.Parallel()
 
@@ -139,13 +165,16 @@ func TestDecodeClosedJSON(t *testing.T) {
 	}
 
 	type request struct {
-		Name    string            `json:"name"`
-		Title   *string           `json:"title"`
-		Author  author            `json:"author"`
-		Editors []author          `json:"editors"`
-		Labels  map[string]bool   `json:"labels"`
-		Roles   map[string]author `json:"roles"`
-		Schema  json.RawMessage   `json:"schema"`
+		Name    string                   `json:"name"`
+		Title   *string                  `json:"title"`
+		Author  author                   `json:"author"`
+		Editors []author                 `json:"editors"`
+		Labels  map[string]bool          `json:"labels"`
+		Roles   map[string]author        `json:"roles"`
+		Days    map[time.Time]int        `json:"days"`
+		Schema  json.RawMessage          `json:"schema"`
+		Streams map[string]streamedValue `json:"streams"`
+		Guest   streamedAuthor           `json:"guest"`
 	}
 
 	testCases := []struct {
@@ -181,12 +210,22 @@ func TestDecodeClosedJSON(t *testing.T) {
 		{
 			// A map and a value that decodes itself declare no field to hold a key against.
 			name: "Success/OpenValues",
-			body: `{"labels":{"any":true},"schema":{"any":1,"any":2,"Any":"\ud800"}}`,
+			body: `{"labels":{"any":true},"schema":{"any":1,"any":2,"Any":"\ud800"},` +
+				`"streams":{"object":{"any":1,"any":2},"array":[{"any":1,"any":2}]},"guest":{"Name":"Ada","name":"Grace"}}`,
 
 			expect: request{
-				Labels: map[string]bool{"any": true},
-				Schema: json.RawMessage(`{"any":1,"any":2,"Any":"\ud800"}`),
+				Labels:  map[string]bool{"any": true},
+				Schema:  json.RawMessage(`{"any":1,"any":2,"Any":"\ud800"}`),
+				Streams: map[string]streamedValue{"object": `{"any":1,"any":2}`, "array": `[{"any":1,"any":2}]`},
+				Guest:   "Grace",
 			},
+		},
+		{
+			// A key can decode itself too.
+			name: "Success/KeyDecodesItself",
+			body: `{"days":{"2026-01-01T00:00:00Z":1}}`,
+
+			expect: request{Days: map[time.Time]int{time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC): 1}},
 		},
 		{
 			name:          "Error/UnknownField",
@@ -197,6 +236,13 @@ func TestDecodeClosedJSON(t *testing.T) {
 		{
 			name:          "Error/NestedUnknownField",
 			body:          `{"author":{"name":"Grace","extra":true}}`,
+			expectErr:     true,
+			errorContains: `unknown field "extra"`,
+		},
+		{
+			// A streamed value reads from this decoder, which still refuses an unknown field.
+			name:          "Error/StreamedUnknownField",
+			body:          `{"guest":{"name":"Grace","extra":true}}`,
 			expectErr:     true,
 			errorContains: `unknown field "extra"`,
 		},
@@ -246,6 +292,12 @@ func TestDecodeClosedJSON(t *testing.T) {
 		{
 			name:      "Error/RepeatedKey",
 			body:      `{"roles":{"lead":{"name":"Grace"},"lead":{"name":"Ada"}}}`,
+			expectErr: true,
+			errorIs:   jsontext.ErrDuplicateName,
+		},
+		{
+			name:      "Error/RepeatedKeyDecodesItself",
+			body:      `{"days":{"2026-01-01T00:00:00Z":1,"2026-01-01T00:00:00Z":2}}`,
 			expectErr: true,
 			errorIs:   jsontext.ErrDuplicateName,
 		},

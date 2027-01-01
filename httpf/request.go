@@ -79,13 +79,27 @@ var closedRules = jsonv2.JoinOptions(
 	jsonv2.MatchCaseInsensitiveNames(false),
 	jsonv2.RejectUnknownMembers(true),
 	jsontext.AllowDuplicateNames(false),
-	jsonv2.WithUnmarshalers(jsonv2.UnmarshalFromFunc(unmarshalOwnRules)),
+	jsonv2.WithUnmarshalers(jsonv2.JoinUnmarshalers(
+		jsonv2.UnmarshalFromFunc(unmarshalOwnRules[json.Unmarshaler]),
+		jsonv2.UnmarshalFromFunc(unmarshalOwnRules[jsonv2.UnmarshalerFrom]),
+	)),
 	// Legacy errors come with a check of all the data first, which refuses a name repeated inside a raw
 	// message. The decoder that holds the body turns these errors into legacy ones.
 	json.ReportErrorsWithLegacySemantics(false),
 )
 
-// unmarshalOwnRules hands a value that decodes itself its JSON as it is, repeated names included.
-func unmarshalOwnRules(decoder *jsontext.Decoder, value json.Unmarshaler) error {
-	return jsonv2.UnmarshalDecode(decoder, value, jsontext.AllowDuplicateNames(true), jsonv2.WithUnmarshalers(nil))
+// unmarshalOwnRules lets a value that decodes itself match and repeat names as encoding/json does,
+// whichever interface it does so through. Only an object or an array holds names. Any other value takes
+// the default path, as a map key must: the decoder refuses a change of rules where it expects a name.
+func unmarshalOwnRules[Value any](decoder *jsontext.Decoder, value Value) error {
+	kind := decoder.PeekKind()
+	if kind != jsontext.KindBeginObject && kind != jsontext.KindBeginArray {
+		return errors.ErrUnsupported
+	}
+
+	return jsonv2.UnmarshalDecode(decoder, value,
+		jsonv2.MatchCaseInsensitiveNames(true),
+		jsontext.AllowDuplicateNames(true),
+		jsonv2.WithUnmarshalers(nil),
+	)
 }
