@@ -3,9 +3,12 @@ package httpf_test
 import (
 	"encoding/json"
 	"encoding/json/jsontext"
+	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -52,8 +55,20 @@ func TestDecodeJSON(t *testing.T) {
 		},
 		{
 			name:      "Error/Malformed",
+			body:      `{"name":}`,
+			expectErr: true,
+		},
+		{
+			name:      "Error/CutShort",
 			body:      `{"name":`,
 			expectErr: true,
+			errorIs:   io.ErrUnexpectedEOF,
+		},
+		{
+			name:      "Error/SecondValueCutShort",
+			body:      `{} {"name":`,
+			expectErr: true,
+			errorIs:   io.ErrUnexpectedEOF,
 		},
 		{
 			name:      "Error/SecondValue",
@@ -235,6 +250,24 @@ func TestDecodeClosedJSON(t *testing.T) {
 			errorIs:   jsontext.ErrDuplicateName,
 		},
 		{
+			name:      "Error/CutShort",
+			body:      `{"name":`,
+			expectErr: true,
+			errorIs:   io.ErrUnexpectedEOF,
+		},
+		{
+			name:      "Error/SecondValueCutShort",
+			body:      `{} {"name":`,
+			expectErr: true,
+			errorIs:   io.ErrUnexpectedEOF,
+		},
+		{
+			name:          "Error/WrongType",
+			body:          `{"author":{"name":1}}`,
+			expectErr:     true,
+			errorContains: "cannot unmarshal number",
+		},
+		{
 			// The second value is refused as a second value, not for the fields it holds.
 			name:      "Error/SecondValue",
 			body:      `{"name":"Ada"} {"extra":true}`,
@@ -281,4 +314,46 @@ func TestDecodeClosedJSON(t *testing.T) {
 		var limitErr *http.MaxBytesError
 		require.ErrorAs(t, err, &limitErr)
 	})
+}
+
+func BenchmarkDecodeClosedJSON(b *testing.B) {
+	type request struct {
+		Flat   map[string]int            `json:"flat"`
+		Nested map[string]map[string]int `json:"nested"`
+		Raw    json.RawMessage           `json:"raw"`
+	}
+
+	names := func(count int) string {
+		var object strings.Builder
+
+		for index := range count {
+			fmt.Fprintf(&object, `,"%05d":1`, index)
+		}
+
+		return "{" + object.String()[1:] + "}"
+	}
+
+	// Each size doubles the one before it, and so should the memory of a decode.
+	for _, count := range []int{1024, 2048, 4096} {
+		bodies := map[string]string{
+			"Flat": `{"flat":` + names(count) + `}`,
+			// Every nested name sits under a parent name as long as they are many.
+			"Nested": `{"nested":{"` + strings.Repeat("a", count) + `":` + names(count) + `}}`,
+			"Raw":    `{"raw":` + names(count) + `}`,
+		}
+
+		for _, name := range slices.Sorted(maps.Keys(bodies)) {
+			b.Run(fmt.Sprintf("%s/%d", name, count), func(b *testing.B) {
+				b.ReportAllocs()
+				b.SetBytes(int64(len(bodies[name])))
+
+				for b.Loop() {
+					var got request
+
+					err := httpf.DecodeClosedJSON(strings.NewReader(bodies[name]), &got)
+					require.NoError(b, err)
+				}
+			})
+		}
+	}
 }
